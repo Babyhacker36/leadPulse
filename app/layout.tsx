@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "LeadPulse",
   description:
-    "Local business finder, gap analyzer, and safe automated outreach command center.",
+    "A demo that finds local businesses with gaps online, scores them, and lines up the first message.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

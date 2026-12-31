@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# LeadPulse
 
-## Getting Started
+A demo dashboard for finding local businesses that need help online. Pick a type of business and a city, see what each one is missing, and line up the first message.
 
-First, run the development server:
+![LeadPulse showing scored leads with a drafted message](docs/screenshot.png)
+
+**This is a demo.** The businesses are made up, their contact details use numbers and domains reserved for examples, and no messages are sent.
+
+- Scores each lead from its gaps: website, AI assistant and social media
+- Drafts a message from what that business is missing
+- Works through an outreach queue with daily limits, spacing, and pause and resume
+- Exports leads to CSV
+
+Built with Next.js, TypeScript and Tailwind CSS. Tested with Vitest.
+
+## Run it
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000/leadpulse.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Run the checks with `npm test`, `npm run lint` and `npm run typecheck`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`npm run build` creates a static site in `out/`, made to be served from `/leadpulse`.
 
-## Learn More
+## Where things are
 
-To learn more about Next.js, take a look at the following resources:
+| Path | What it does |
+| --- | --- |
+| `app/lib/leadGenerator.ts` | Makes the sample leads. A real data source would replace this. |
+| `app/lib/gapDetector.ts` | Finds the gaps and drafts the message |
+| `app/lib/outreach.ts` | Decides what the queue does next |
+| `app/hooks/useOutreachEngine.ts` | Runs the queue on a timer |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Author
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Lou Carter: [GitHub](https://github.com/Babyhacker36), [louiscarterjr.com](https://louiscarterjr.com)

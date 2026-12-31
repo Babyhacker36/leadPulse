@@ -1,159 +1,49 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Channel, DAILY_CAPS, QueueItem } from "@/app/types";
+import { useEffect, useState } from "react";
+import { nextStep } from "@/app/lib/outreach";
+import { Channel, Lead, OutreachSettings, QueueItem, QueueItemStatus } from "@/app/types";
 
-const MIN_DELAY_MS = 45_000;
-const MAX_DELAY_MS = 120_000;
-const MAX_LOG_LINES = 200;
+const SENDING_MS = 1200;
 
-function randomDelayMs(): number {
-  return Math.floor(Math.random() * (MAX_DELAY_MS - MIN_DELAY_MS + 1)) + MIN_DELAY_MS;
-}
+const timestamp = () => new Date().toLocaleTimeString([], { hour12: false });
 
-function timestamp(): string {
-  return new Date().toLocaleTimeString([], { hour12: false });
-}
-
-export function useOutreachEngine(
-  queue: QueueItem[],
-  setQueue: React.Dispatch<React.SetStateAction<QueueItem[]>>
-) {
+// Works through the queue one message at a time. Sending is simulated.
+export function useOutreachEngine(settings: OutreachSettings) {
+  const [queue, setQueue] = useState<QueueItem[]>([]);
   const [isRunning, setIsRunning] = useState(false);
-  const [logs, setLogs] = useState<string[]>([
-    `[${timestamp()}] Outreach engine idle. Safety throttling ready (45-120s human-like delay, daily caps enforced).`,
-  ]);
-  const [sentToday, setSentToday] = useState<Record<Channel, number>>({
-    Email: 0,
-    DM: 0,
-  });
+  const [logs, setLogs] = useState<string[]>([]);
 
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isRunningRef = useRef(isRunning);
-  const queueRef = useRef(queue);
-  const sentTodayRef = useRef(sentToday);
-  const scheduleNextRef = useRef<() => void>(() => {});
+  const step = nextStep(queue, settings);
+  const itemId = step.type === "idle" ? null : step.item.id;
 
   useEffect(() => {
-    isRunningRef.current = isRunning;
-  }, [isRunning]);
+    if (!isRunning || step.type === "idle") return;
+    const { item } = step;
 
-  useEffect(() => {
-    queueRef.current = queue;
-  }, [queue]);
+    const update = (status: QueueItemStatus, line: string) => {
+      setQueue((prev) => prev.map((entry) => (entry.id === item.id ? { ...entry, status } : entry)));
+      setLogs((prev) => [...prev.slice(-99), `${timestamp()}  ${line}`]);
+    };
 
-  useEffect(() => {
-    sentTodayRef.current = sentToday;
-  }, [sentToday]);
+    const actions = {
+      send: () => update("Sending", `Sending ${item.channel} to ${item.business}`),
+      finish: () => update("Sent", `Sent ${item.channel} to ${item.business}`),
+      skip: () => update("Skipped", `Skipped ${item.business}: daily ${item.channel} limit reached`),
+    };
+    const delays = { send: settings.secondsBetween * 1000, finish: SENDING_MS, skip: 0 };
 
-  const appendLog = useCallback((line: string) => {
-    setLogs((prev) => {
-      const next = [...prev, `[${timestamp()}] ${line}`];
-      return next.length > MAX_LOG_LINES ? next.slice(-MAX_LOG_LINES) : next;
-    });
-  }, []);
+    const timer = setTimeout(actions[step.type], delays[step.type]);
+    return () => clearTimeout(timer);
+    // step is rebuilt on every render. Its type and item id say when it really changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRunning, step.type, itemId, settings.secondsBetween]);
 
-  const clearTimer = useCallback(() => {
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
-  }, []);
+  const add = (lead: Lead, channel: Channel) =>
+    setQueue((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), leadId: lead.id, business: lead.business, channel, status: "Queued" },
+    ]);
 
-  const scheduleNext = useCallback(() => {
-    clearTimer();
-    if (!isRunningRef.current) return;
-
-    const nextItem = queueRef.current.find((item) => item.status === "Queued");
-    if (!nextItem) {
-      appendLog("Queue empty. Automation standing by...");
-      return;
-    }
-
-    if (sentTodayRef.current[nextItem.channel] >= DAILY_CAPS[nextItem.channel]) {
-      setQueue((prev) =>
-        prev.map((item) =>
-          item.id === nextItem.id ? { ...item, status: "Skipped" } : item
-        )
-      );
-      appendLog(
-        `Daily ${nextItem.channel} cap (${DAILY_CAPS[nextItem.channel]}) reached. Skipping "${nextItem.business}" to protect account health.`
-      );
-      timeoutRef.current = setTimeout(() => scheduleNextRef.current(), 250);
-      return;
-    }
-
-    const delayMs = randomDelayMs();
-    const delaySec = Math.round(delayMs / 1000);
-    appendLog(
-      `Waiting ${delaySec}s before dispatching next ${nextItem.channel} to "${nextItem.business}"... Account safe.`
-    );
-
-    timeoutRef.current = setTimeout(() => {
-      if (!isRunningRef.current) return;
-
-      setQueue((prev) =>
-        prev.map((item) =>
-          item.id === nextItem.id ? { ...item, status: "Sending" } : item
-        )
-      );
-      appendLog(`Dispatching ${nextItem.channel} to "${nextItem.business}"...`);
-
-      timeoutRef.current = setTimeout(() => {
-        if (!isRunningRef.current) return;
-
-        setQueue((prev) =>
-          prev.map((item) =>
-            item.id === nextItem.id
-              ? { ...item, status: "Sent", sentAt: Date.now() }
-              : item
-          )
-        );
-        setSentToday((prev) => ({
-          ...prev,
-          [nextItem.channel]: prev[nextItem.channel] + 1,
-        }));
-        appendLog(`Sent ${nextItem.channel} to "${nextItem.business}". Account safe.`);
-
-        scheduleNextRef.current();
-      }, 1200);
-    }, delayMs);
-  }, [appendLog, clearTimer, setQueue]);
-
-  useEffect(() => {
-    scheduleNextRef.current = scheduleNext;
-  }, [scheduleNext]);
-
-  const start = useCallback(() => {
-    if (isRunningRef.current) return;
-    setIsRunning(true);
-    isRunningRef.current = true;
-    appendLog("Automation started. Human-like throttling engaged.");
-    scheduleNextRef.current();
-  }, [appendLog]);
-
-  const pause = useCallback(() => {
-    setIsRunning(false);
-    isRunningRef.current = false;
-    clearTimer();
-    appendLog("Automation paused by user. Any in-flight dispatch will finish.");
-  }, [appendLog, clearTimer]);
-
-  useEffect(() => {
-    if (isRunning && !timeoutRef.current) {
-      const hasQueued = queue.some((item) => item.status === "Queued");
-      if (hasQueued) scheduleNextRef.current();
-    }
-  }, [queue, isRunning]);
-
-  useEffect(() => () => clearTimer(), [clearTimer]);
-
-  return {
-    isRunning,
-    start,
-    pause,
-    logs,
-    sentToday,
-    dailyCaps: DAILY_CAPS,
-  };
+  return { queue, add, isRunning, start: () => setIsRunning(true), pause: () => setIsRunning(false), logs };
 }

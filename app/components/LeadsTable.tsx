@@ -1,130 +1,99 @@
 "use client";
 
-import { Fragment, useState } from "react";
-import { Channel, Lead } from "@/app/types";
-import GapBadge from "./GapBadge";
-import LeadDetailPanel from "./LeadDetailPanel";
-import { aiAgentGap, socialGap, websiteGap } from "@/app/lib/gapDetector";
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { draftMessage, findGaps } from "@/app/lib/gapDetector";
+import { isInQueue, leadStatus } from "@/app/lib/outreach";
+import { Channel, Lead, QueueItem } from "@/app/types";
 
 interface LeadsTableProps {
   leads: Lead[];
-  onUpdateSamplePage: (leadId: number, url: string) => void;
+  queue: QueueItem[];
   onAddToQueue: (lead: Lead, channel: Channel) => void;
 }
 
-const TIER_CLASSES: Record<Lead["tier"], string> = {
-  HOT: "bg-red-500/10 text-red-400 border-red-500/20",
-  WARM: "bg-orange-500/10 text-orange-400 border-orange-500/20",
-  COLD: "bg-neutral-800 text-neutral-400 border-neutral-700",
+const TIERS: Record<Lead["tier"], { label: string; color: string }> = {
+  HOT: { label: "Hot", color: "text-orange-400" },
+  WARM: { label: "Warm", color: "text-amber-200" },
+  COLD: { label: "Cold", color: "text-neutral-400" },
 };
 
-export default function LeadsTable({
-  leads,
-  onUpdateSamplePage,
-  onAddToQueue,
-}: LeadsTableProps) {
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+export default function LeadsTable({ leads, queue, onAddToQueue }: LeadsTableProps) {
+  const [openId, setOpenId] = useState<string | null>(null);
 
   if (leads.length === 0) {
-    return (
-      <div className="bg-neutral-900/60 border border-neutral-800 rounded-2xl p-12 text-center">
-        <p className="text-neutral-400 text-sm">
-          No leads match this filter yet. Scrape a niche or clear your filters.
-        </p>
-      </div>
-    );
+    return <p className="mt-6 text-neutral-400">No leads match this filter. Try another one.</p>;
   }
 
   return (
-    <div className="bg-neutral-900/60 border border-neutral-800 rounded-2xl overflow-hidden shadow-xl">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-neutral-950/80 text-neutral-400 text-xs uppercase font-mono tracking-wider border-b border-neutral-800">
-            <tr>
-              <th className="py-3.75 px-6 font-medium">Business</th>
-              <th className="py-3.75 px-6 font-medium">Phone</th>
-              <th className="py-3.75 px-6 font-medium">Gaps</th>
-              <th className="py-3.75 px-6 font-medium">Score</th>
-              <th className="py-3.75 px-6 font-medium">Status</th>
-              <th className="py-3.75 px-6 font-medium text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-800/60">
-            {leads.map((lead) => {
-              const isExpanded = expandedId === lead.id;
-              const website = websiteGap(lead);
-              const ai = aiAgentGap(lead);
-              const social = socialGap(lead);
+    <ul className="mt-4 divide-y divide-neutral-800 border-y border-neutral-800">
+      {leads.map((lead) => {
+        const isOpen = openId === lead.id;
+        const gaps = findGaps(lead);
+        return (
+          <li key={lead.id}>
+            <button
+              onClick={() => setOpenId(isOpen ? null : lead.id)}
+              aria-expanded={isOpen}
+              className="grid w-full grid-cols-[3.5rem_1fr_auto] items-center gap-4 py-4 text-left hover:bg-neutral-900 sm:grid-cols-[3.5rem_1fr_6rem_auto] sm:px-3"
+            >
+              <span className={TIERS[lead.tier].color}>
+                <span className="block text-2xl font-semibold tabular-nums">{lead.score}</span>
+                <span className="text-sm">{TIERS[lead.tier].label}</span>
+              </span>
+              <span className="min-w-0">
+                <span className="block font-medium">{lead.business}</span>
+                <span className="block text-sm text-neutral-400">
+                  {gaps.map((gap) => gap.label).join(", ") || "Nothing to fix"}
+                </span>
+              </span>
+              <span className="hidden text-sm text-neutral-300 sm:block">{leadStatus(queue, lead.id)}</span>
+              <ChevronDown size={20} aria-hidden className={isOpen ? "rotate-180" : ""} />
+            </button>
 
-              return (
-                <Fragment key={lead.id}>
-                  <tr
-                    className="hover:bg-neutral-800/30 transition-colors cursor-pointer"
-                    onClick={() =>
-                      setExpandedId(isExpanded ? null : lead.id)
-                    }
-                  >
-                    <td className="py-4 px-6">
-                      <div className="font-medium text-white flex items-center gap-1.5">
-                        <span className="text-neutral-500 text-xs">
-                          {isExpanded ? "▾" : "▸"}
-                        </span>
-                        {lead.business}
-                      </div>
-                      <div className="text-xs text-neutral-500 mt-0.5 pl-4.5">
-                        📍 {lead.city}, {lead.state} · {lead.niche}
-                      </div>
-                    </td>
-                    <td className="py-4 px-6 text-neutral-400 font-mono text-xs">
-                      {lead.phone}
-                    </td>
-                    <td className="py-4 px-6">
-                      <div className="flex flex-wrap gap-1.5 max-w-xs">
-                        <GapBadge label={website.label} tone={website.tone} />
-                        <GapBadge label={ai.label} tone={ai.tone} />
-                        <GapBadge label={social.label} tone={social.tone} />
-                      </div>
-                    </td>
-                    <td className="py-4 px-6">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm">{lead.score}</span>
-                        <span
-                          className={`text-[10px] font-mono px-2 py-0.5 rounded border ${TIER_CLASSES[lead.tier]}`}
+            {isOpen && (
+              <div className="grid gap-6 pb-6 sm:px-3 md:grid-cols-[1fr_2fr]">
+                <dl className="space-y-3 text-sm">
+                  <Detail label="Phone" value={lead.phone} />
+                  <Detail label="Email" value={lead.email} />
+                  <Detail label="Website" value={lead.domain ?? "None found"} />
+                  <Detail label="Status" value={leadStatus(queue, lead.id)} />
+                </dl>
+                <div>
+                  <h3 className="text-sm font-medium">Draft message</h3>
+                  <p className="mt-2 rounded-md bg-neutral-900 p-4 text-sm whitespace-pre-line text-neutral-200">
+                    {draftMessage(lead)}
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    {(["Email", "DM"] as const).map((channel) => {
+                      const added = isInQueue(queue, lead.id, channel);
+                      return (
+                        <button
+                          key={channel}
+                          className="button-quiet"
+                          disabled={added}
+                          onClick={() => onAddToQueue(lead, channel)}
                         >
-                          {lead.tier}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-4 px-6">
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-neutral-800 text-neutral-300 border border-neutral-700">
-                        {lead.status}
-                      </span>
-                    </td>
-                    <td className="py-4 px-6 text-right">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setExpandedId(isExpanded ? null : lead.id);
-                        }}
-                        className="bg-orange-600/10 hover:bg-orange-600 text-orange-400 hover:text-white px-3 py-1.5 rounded-lg text-xs font-medium border border-orange-500/20 transition-all"
-                      >
-                        {isExpanded ? "Close" : "🔍 Gap Detail"}
-                      </button>
-                    </td>
-                  </tr>
-                  {isExpanded && (
-                    <LeadDetailPanel
-                      lead={lead}
-                      onUpdateSamplePage={onUpdateSamplePage}
-                      onAddToQueue={onAddToQueue}
-                    />
-                  )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                          {added ? `${channel} added` : `Add ${channel} to outreach`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-neutral-400">{label}</dt>
+      <dd className="break-words">{value}</dd>
     </div>
   );
 }

@@ -1,61 +1,38 @@
-"use client";
+import { Lead } from "@/app/types";
 
-export type GapFilter =
-  | "ALL"
-  | "NO_WEBSITE"
-  | "OUTDATED_WEBSITE"
-  | "BROKEN_WEBSITE"
-  | "NO_AI_AGENT"
-  | "SOCIAL_GAP"
-  | "HOT";
+export const FILTERS = {
+  all: { label: "All", matches: () => true },
+  hot: { label: "Hot", matches: (lead: Lead) => lead.tier === "HOT" },
+  website: { label: "Website problem", matches: (lead: Lead) => lead.websiteStatus !== "Good" },
+  ai: { label: "No AI assistant", matches: (lead: Lead) => !lead.hasAiAgent },
+  social: { label: "Social media problem", matches: (lead: Lead) => lead.socialStatus !== "Active" },
+};
+
+export type Filter = keyof typeof FILTERS;
 
 interface FilterBarProps {
-  selectedFilter: GapFilter;
-  setSelectedFilter: (filter: GapFilter) => void;
-  onExportCsv: () => void;
+  leads: Lead[];
+  filter: Filter;
+  setFilter: (filter: Filter) => void;
 }
 
-const FILTERS: { value: GapFilter; label: string }[] = [
-  { value: "ALL", label: "ALL" },
-  { value: "NO_WEBSITE", label: "No Website" },
-  { value: "OUTDATED_WEBSITE", label: "Outdated Site" },
-  { value: "BROKEN_WEBSITE", label: "Broken Site" },
-  { value: "NO_AI_AGENT", label: "No AI Agent" },
-  { value: "SOCIAL_GAP", label: "Social Gap" },
-  { value: "HOT", label: "🔥 Hot" },
-];
-
-export default function FilterBar({
-  selectedFilter,
-  setSelectedFilter,
-  onExportCsv,
-}: FilterBarProps) {
+export default function FilterBar({ leads, filter, setFilter }: FilterBarProps) {
   return (
-    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-neutral-900/40 p-3 rounded-xl border border-neutral-800/80">
-      <div className="flex items-center gap-1 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">
-        <span className="text-xs text-neutral-500 mr-2 flex items-center gap-1 whitespace-nowrap">
-          ⚙️ Gap Filter
-        </span>
-        {FILTERS.map((filter) => (
-          <button
-            key={filter.value}
-            onClick={() => setSelectedFilter(filter.value)}
-            className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-              selectedFilter === filter.value
-                ? "bg-orange-600 text-white"
-                : "bg-neutral-800/60 text-neutral-400 hover:bg-neutral-800 hover:text-white"
-            }`}
-          >
-            {filter.label}
-          </button>
-        ))}
-      </div>
-      <button
-        onClick={onExportCsv}
-        className="bg-neutral-800 hover:bg-neutral-700 text-xs font-medium px-4 py-2 rounded-lg border border-neutral-700 transition-colors flex items-center gap-2 whitespace-nowrap"
-      >
-        📥 Export CSV
-      </button>
+    <div className="flex flex-wrap gap-2">
+      {(Object.keys(FILTERS) as Filter[]).map((key) => (
+        <button
+          key={key}
+          onClick={() => setFilter(key)}
+          aria-pressed={filter === key}
+          className={`rounded-md border px-3 py-1.5 text-sm ${
+            filter === key
+              ? "border-orange-500 bg-orange-500/15 text-white"
+              : "border-neutral-700 text-neutral-300 hover:border-neutral-500"
+          }`}
+        >
+          {FILTERS[key].label} {leads.filter(FILTERS[key].matches).length}
+        </button>
+      ))}
     </div>
   );
 }

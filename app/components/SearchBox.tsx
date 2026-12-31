@@ -1,51 +1,55 @@
 "use client";
 
+import { useState } from "react";
+import { Search } from "lucide-react";
+import { parseLocation } from "@/app/lib/leadGenerator";
+
 interface SearchBoxProps {
-  searchNiche: string;
-  setSearchNiche: (val: string) => void;
-  searchLocation: string;
-  setSearchLocation: (val: string) => void;
-  isScraping: boolean;
-  onScrape: () => void;
+  niche: string;
+  location: string;
+  onSearch: (niche: string, city: string, state: string) => void;
 }
 
-export default function SearchBox({
-  searchNiche,
-  setSearchNiche,
-  searchLocation,
-  setSearchLocation,
-  isScraping,
-  onScrape,
-}: SearchBoxProps) {
+export default function SearchBox({ niche, location, onSearch }: SearchBoxProps) {
+  const [error, setError] = useState("");
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const place = parseLocation(String(form.get("location")));
+    if (!place) {
+      setError('Enter a city and a two-letter state, like "Orlando, FL".');
+      return;
+    }
+    setError("");
+    onSearch(String(form.get("niche")), place.city, place.state);
+  }
+
   return (
-    <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-4 flex flex-col md:flex-row gap-3 shadow-xl backdrop-blur-sm">
-      <div className="flex-1 flex items-center bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-3 focus-within:border-orange-500 transition-colors">
-        <span className="text-neutral-500 mr-3">🔍</span>
-        <input
-          type="text"
-          value={searchNiche}
-          onChange={(e) => setSearchNiche(e.target.value)}
-          placeholder="Niche (e.g., Dentists, Roofers)"
-          className="bg-transparent border-none outline-none w-full text-sm placeholder:text-neutral-600"
-        />
+    <form onSubmit={handleSubmit}>
+      <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <label className="text-sm font-medium">
+          Type of business
+          <input name="niche" defaultValue={niche} required maxLength={40} pattern=".*\S.*" className="field" />
+        </label>
+        <label className="text-sm font-medium">
+          City and state
+          <input
+            name="location"
+            defaultValue={location}
+            required
+            maxLength={60}
+            aria-describedby="location-error"
+            className="field"
+          />
+        </label>
+        <button className="button justify-center">
+          <Search size={18} aria-hidden /> Find leads
+        </button>
       </div>
-      <div className="flex-1 flex items-center bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-3 focus-within:border-orange-500 transition-colors">
-        <span className="text-neutral-500 mr-3">📍</span>
-        <input
-          type="text"
-          value={searchLocation}
-          onChange={(e) => setSearchLocation(e.target.value)}
-          placeholder="Location (e.g., Austin, TX)"
-          className="bg-transparent border-none outline-none w-full text-sm placeholder:text-neutral-600"
-        />
-      </div>
-      <button
-        disabled={isScraping}
-        onClick={onScrape}
-        className="bg-orange-600 hover:bg-orange-500 text-white font-medium px-6 py-3 rounded-xl transition-all flex items-center justify-center gap-2 text-sm shadow-lg shadow-orange-600/20 active:scale-95 disabled:opacity-50"
-      >
-        {isScraping ? "Scraping Leads..." : "⚡ Scrape Leads"}
-      </button>
-    </div>
+      <p id="location-error" role="alert" className="mt-2 text-sm text-red-300">
+        {error}
+      </p>
+    </form>
   );
 }

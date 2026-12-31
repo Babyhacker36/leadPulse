@@ -1,6 +1,8 @@
 import { Lead, SocialStatus, Tier, WebsiteStatus } from "@/app/types";
 
-// Comprehensive State-Level Area Code Map for nationwide coverage
+// Makes up sample businesses for the demo. Nothing here is a real company.
+
+// One area code per state.
 const STATE_AREA_CODES: Record<string, string> = {
   AL: "205", AK: "907", AZ: "602", AR: "501", CA: "213", CO: "303",
   CT: "203", DE: "302", FL: "305", GA: "404", HI: "808", ID: "208",
@@ -76,55 +78,50 @@ function tierFromScore(score: number): Tier {
   return "COLD";
 }
 
-export interface GenerateLeadsParams {
-  niche: string;
-  location: string;
-  count?: number;
+// "austin, tx" -> { city: "Austin", state: "TX" }, or null if it isn't a city and state.
+export function parseLocation(location: string) {
+  const [cityInput = "", stateInput = ""] = location.split(",").map((part) => part.trim());
+  const state = stateInput.toUpperCase();
+  if (!cityInput || !STATE_AREA_CODES[state]) return null;
+  const city = cityInput.toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
+  return { city, state };
 }
 
-export function generateLeads({
-  niche,
-  location,
-  count = 8,
-}: GenerateLeadsParams): Lead[] {
-  const parts = location.split(",").map((p) => p.trim());
-  const city = parts[0] || "Local City";
-  const stateInput = (parts[1] || "FL").toUpperCase();
-  const state = STATE_AREA_CODES[stateInput] ? stateInput : "FL";
-  const areaCode = STATE_AREA_CODES[state] || "407";
-  const capitalizedNiche =
-    niche.charAt(0).toUpperCase() + niche.slice(1).toLowerCase();
+export function generateLeads(nicheInput: string, city: string, state: string, count = 8): Lead[] {
+  const trimmed = nicheInput.trim();
+  const niche = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
 
   return Array.from({ length: count }, (_, index) => {
-    const rand = mulberry32(hashString(`${niche}|${location}|${index}`));
+    const id = `${niche}|${city}|${state}|${index}`;
+    const rand = mulberry32(hashString(id));
     const district = DISTRICTS[index % DISTRICTS.length];
-    const bizName =
-      index % 2 === 0
-        ? `${city} ${district} ${capitalizedNiche}`
-        : `${district} ${capitalizedNiche} of ${city}`;
+    const business =
+      index % 2 === 0 ? `${city} ${district} ${niche}` : `${district} ${niche} of ${city}`;
 
-    const cleanSlug = bizName.toLowerCase().replace(/[^a-z0-9]/g, "");
+    // 555-0100 to 555-0199 and .example are reserved for made-up contact details,
+    // so a sample lead can never be a real person's phone or email.
+    const line = String(100 + Math.floor(rand() * 100)).padStart(4, "0");
+    const domain = `${business.toLowerCase().replace(/[^a-z0-9]/g, "")}.example`;
+
     const websiteStatus = pick(WEBSITE_STATUSES, rand);
     const hasAiAgent = rand() < 0.16;
     const socialStatus = pick(SOCIAL_STATUSES, rand);
     const score = gapScore(websiteStatus, hasAiAgent, socialStatus, rand);
 
     return {
-      id: index + 1,
-      business: bizName,
-      phone: `(${areaCode}) ${Math.floor(rand() * 899) + 100}-${Math.floor(rand() * 8999) + 1000}`,
-      email: `contact@${cleanSlug}.com`,
+      id,
+      business,
+      phone: `(${STATE_AREA_CODES[state]}) 555-${line}`,
+      email: `contact@${domain}`,
       city,
       state,
-      niche: capitalizedNiche,
-      domain: websiteStatus === "Missing" ? null : `${cleanSlug}.com`,
+      niche,
+      domain: websiteStatus === "Missing" ? null : domain,
       websiteStatus,
       hasAiAgent,
       socialStatus,
-      samplePageUrl: null,
       score,
       tier: tierFromScore(score),
-      status: "NEW",
     };
   });
 }

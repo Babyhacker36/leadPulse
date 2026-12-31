@@ -1,133 +1,58 @@
 "use client";
 
-import { Channel, Lead } from "@/app/types";
-import SearchBox from "./SearchBox";
-import MetricsGrid from "./MetricsGrid";
-import FilterBar, { GapFilter } from "./FilterBar";
+import { useState } from "react";
+import { Download } from "lucide-react";
+import { toCsv } from "@/app/lib/csv";
+import { generateLeads } from "@/app/lib/leadGenerator";
+import { Channel, Lead, QueueItem } from "@/app/types";
+import FilterBar, { Filter, FILTERS } from "./FilterBar";
 import LeadsTable from "./LeadsTable";
+import SearchBox from "./SearchBox";
 
 interface LeadEngineProps {
-  searchNiche: string;
-  setSearchNiche: (val: string) => void;
-  searchLocation: string;
-  setSearchLocation: (val: string) => void;
-  isScraping: boolean;
-  onScrape: () => void;
-  selectedFilter: GapFilter;
-  setSelectedFilter: (filter: GapFilter) => void;
   leads: Lead[];
-  onUpdateSamplePage: (leadId: number, url: string) => void;
+  setLeads: (leads: Lead[]) => void;
+  queue: QueueItem[];
   onAddToQueue: (lead: Lead, channel: Channel) => void;
 }
 
-function matchesFilter(lead: Lead, filter: GapFilter): boolean {
-  switch (filter) {
-    case "ALL":
-      return true;
-    case "NO_WEBSITE":
-      return lead.websiteStatus === "Missing";
-    case "OUTDATED_WEBSITE":
-      return lead.websiteStatus === "Outdated";
-    case "BROKEN_WEBSITE":
-      return lead.websiteStatus === "Broken";
-    case "NO_AI_AGENT":
-      return !lead.hasAiAgent;
-    case "SOCIAL_GAP":
-      return lead.socialStatus !== "Active";
-    case "HOT":
-      return lead.tier === "HOT";
-  }
+function download(csv: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "leadpulse-leads.csv";
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
-function toCsv(leads: Lead[]): string {
-  const headers = [
-    "Business", "Phone", "Email", "City", "State", "Niche",
-    "Website Status", "Has AI Agent", "Social Status",
-    "Sample Page URL", "Score", "Tier", "Status",
-  ];
-  const rows = leads.map((lead) => [
-    lead.business, lead.phone, lead.email, lead.city, lead.state, lead.niche,
-    lead.websiteStatus, lead.hasAiAgent ? "Yes" : "No", lead.socialStatus,
-    lead.samplePageUrl ?? "", String(lead.score), lead.tier, lead.status,
-  ]);
-  const escape = (val: string) => `"${val.replace(/"/g, '""')}"`;
-  return [headers, ...rows]
-    .map((row) => row.map(escape).join(","))
-    .join("\n");
-}
-
-export default function LeadEngine({
-  searchNiche,
-  setSearchNiche,
-  searchLocation,
-  setSearchLocation,
-  isScraping,
-  onScrape,
-  selectedFilter,
-  setSelectedFilter,
-  leads,
-  onUpdateSamplePage,
-  onAddToQueue,
-}: LeadEngineProps) {
-  const filteredLeads = leads.filter((lead) => matchesFilter(lead, selectedFilter));
-
-  const handleExportCsv = () => {
-    const csv = toCsv(filteredLeads);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `leadpulse-${searchNiche.toLowerCase()}-${searchLocation.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
+export default function LeadEngine({ leads, setLeads, queue, onAddToQueue }: LeadEngineProps) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const shown = leads.filter(FILTERS[filter].matches).sort((a, b) => b.score - a.score);
+  const { niche, city, state } = leads[0];
 
   return (
-    <div className="space-y-6">
-      {/* Engine Subtitle Banner */}
-      <div>
-        <span className="text-[10px] font-mono tracking-widest uppercase text-orange-500 block mb-1">
-          Local Lead Engine
-        </span>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-          Find businesses worth fixing.
-        </h1>
-        <p className="text-sm text-neutral-400 mt-1">
-          Scrape a niche in any city and state nationwide, spot the gaps, and
-          hook them with a custom sample page.
-        </p>
-      </div>
-
-      {/* Search Bar Box */}
+    <>
+      <h1 className="text-3xl font-semibold text-balance sm:text-4xl">Find businesses worth fixing.</h1>
+      <p className="mt-2 mb-8 max-w-2xl text-neutral-400">
+        Pick a type of business and a city. LeadPulse spots what&apos;s missing online, scores each one, and drafts the
+        first message.
+      </p>
       <SearchBox
-        searchNiche={searchNiche}
-        setSearchNiche={setSearchNiche}
-        searchLocation={searchLocation}
-        setSearchLocation={setSearchLocation}
-        isScraping={isScraping}
-        onScrape={onScrape}
+        niche={niche}
+        location={`${city}, ${state}`}
+        onSearch={(...search) => setLeads(generateLeads(...search))}
       />
 
-      {/* Metrics Dashboard Row */}
-      <MetricsGrid
-        searchNiche={searchNiche}
-        searchLocation={searchLocation}
-        leads={leads}
-      />
-
-      {/* Filter & Export Bar */}
-      <FilterBar
-        selectedFilter={selectedFilter}
-        setSelectedFilter={setSelectedFilter}
-        onExportCsv={handleExportCsv}
-      />
-
-      {/* Data Table */}
-      <LeadsTable
-        leads={filteredLeads}
-        onUpdateSamplePage={onUpdateSamplePage}
-        onAddToQueue={onAddToQueue}
-      />
-    </div>
+      <div className="mt-8 mb-4 flex flex-wrap items-center justify-between gap-4">
+        <h2 className="text-xl font-semibold">
+          {niche} in {city}, {state}
+        </h2>
+        <button className="button-quiet" onClick={() => download(toCsv(shown, queue))} disabled={shown.length === 0}>
+          <Download size={16} aria-hidden /> Export CSV
+        </button>
+      </div>
+      <FilterBar leads={leads} filter={filter} setFilter={setFilter} />
+      <LeadsTable leads={shown} queue={queue} onAddToQueue={onAddToQueue} />
+    </>
   );
 }

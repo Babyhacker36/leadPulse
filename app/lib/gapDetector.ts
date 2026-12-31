@@ -1,44 +1,36 @@
 import { Lead } from "@/app/types";
 
-export interface GapInfo {
+export interface Gap {
   label: string;
-  tone: "critical" | "warning" | "good";
+  pitch: string;
 }
 
-export function websiteGap(lead: Lead): GapInfo {
-  switch (lead.websiteStatus) {
-    case "Missing":
-      return { label: "Website: Missing", tone: "critical" };
-    case "Broken":
-      return { label: "Website: Broken", tone: "critical" };
-    case "Outdated":
-      return { label: "Website: Outdated", tone: "warning" };
-    case "Good":
-      return { label: "Website: Healthy", tone: "good" };
-  }
+const WEBSITE_GAPS: Partial<Record<Lead["websiteStatus"], Gap>> = {
+  Missing: { label: "No website", pitch: "I couldn't find a website for you, so new customers may be calling someone else." },
+  Broken: { label: "Broken website", pitch: "Your website isn't loading right now, so visitors are leaving before they see you." },
+  Outdated: { label: "Outdated website", pitch: "Your website looks dated on phones, which is where most people will find you." },
+};
+
+const SOCIAL_GAPS: Partial<Record<Lead["socialStatus"], Gap>> = {
+  Missing: { label: "No social media", pitch: "You don't have a social page yet, and people check those before they call." },
+  Inactive: { label: "Inactive social media", pitch: "Your social pages haven't been updated in a while, so it's hard to tell you're open." },
+};
+
+const AI_GAP: Gap = {
+  label: "No AI assistant",
+  pitch: "Calls after hours go unanswered. An AI assistant could book those customers for you.",
+};
+
+export function findGaps(lead: Lead): Gap[] {
+  return [
+    WEBSITE_GAPS[lead.websiteStatus],
+    lead.hasAiAgent ? undefined : AI_GAP,
+    SOCIAL_GAPS[lead.socialStatus],
+  ].filter((gap) => gap !== undefined);
 }
 
-export function aiAgentGap(lead: Lead): GapInfo {
-  return lead.hasAiAgent
-    ? { label: "AI Agent: Active", tone: "good" }
-    : { label: "No 24/7 AI Agent", tone: "critical" };
-}
-
-export function socialGap(lead: Lead): GapInfo {
-  switch (lead.socialStatus) {
-    case "Missing":
-      return { label: "Social: Missing", tone: "critical" };
-    case "Inactive":
-      return { label: "Social: Inactive", tone: "warning" };
-    case "Active":
-      return { label: "Social: Active", tone: "good" };
-  }
-}
-
-export function gapCount(lead: Lead): number {
-  let count = 0;
-  if (lead.websiteStatus !== "Good") count += 1;
-  if (!lead.hasAiAgent) count += 1;
-  if (lead.socialStatus !== "Active") count += 1;
-  return count;
+export function draftMessage(lead: Lead): string {
+  const gaps = findGaps(lead);
+  if (gaps.length === 0) return `Hi ${lead.business}, your online presence looks great. Keep it up!`;
+  return `Hi ${lead.business},\n\n${gaps.map((gap) => gap.pitch).join("\n\n")}\n\nWant me to put together a free sample page so you can see what I'd do?`;
 }

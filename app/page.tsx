@@ -1,115 +1,40 @@
 "use client";
 
 import { useState } from "react";
-import Navbar, { Tab } from "./components/Navbar";
 import LeadEngine from "./components/LeadEngine";
-import AutomationTab from "./components/AutomationTab";
+import Navbar, { Tab } from "./components/Navbar";
+import OutreachTab from "./components/OutreachTab";
 import SettingsTab from "./components/SettingsTab";
-import { GapFilter } from "./components/FilterBar";
-import { generateLeads } from "./lib/leadGenerator";
 import { useOutreachEngine } from "./hooks/useOutreachEngine";
-import { Channel, Lead, QueueItem } from "./types";
+import { generateLeads } from "./lib/leadGenerator";
+import { OutreachSettings } from "./types";
 
 export default function LeadPulseDashboard() {
   const [activeTab, setActiveTab] = useState<Tab>("leads");
-  const [searchNiche, setSearchNiche] = useState("Dentists");
-  const [searchLocation, setSearchLocation] = useState("Austin, TX");
-  const [isScraping, setIsScraping] = useState(false);
-  const [selectedFilter, setSelectedFilter] = useState<GapFilter>("ALL");
-
-  const [leads, setLeads] = useState<Lead[]>(() =>
-    generateLeads({ niche: "Dentists", location: "Austin, TX" })
-  );
-  const [queue, setQueue] = useState<QueueItem[]>([]);
-
-  const { isRunning, start, pause, logs, sentToday } = useOutreachEngine(
-    queue,
-    setQueue
-  );
-
-  const handleScrape = async () => {
-    setIsScraping(true);
-    try {
-      const res = await fetch(
-        `/api/leads?niche=${encodeURIComponent(searchNiche)}&location=${encodeURIComponent(searchLocation)}`
-      );
-      const data = await res.json();
-      if (data.leads) {
-        setLeads(data.leads);
-      }
-    } catch (error) {
-      console.error("Failed to fetch live leads:", error);
-    } finally {
-      setIsScraping(false);
-    }
-  };
-
-  const handleUpdateSamplePage = (leadId: number, url: string) => {
-    setLeads((prev) =>
-      prev.map((lead) =>
-        lead.id === leadId ? { ...lead, samplePageUrl: url || null } : lead
-      )
-    );
-  };
-
-  const handleAddToQueue = (lead: Lead, channel: Channel) => {
-    setQueue((prev) => {
-      const alreadyQueued = prev.some(
-        (item) =>
-          item.leadId === lead.id &&
-          item.channel === channel &&
-          item.status !== "Sent"
-      );
-      if (alreadyQueued) return prev;
-      const newItem: QueueItem = {
-        id: `${lead.id}-${channel}-${Date.now()}`,
-        leadId: lead.id,
-        business: lead.business,
-        channel,
-        status: "Queued",
-        addedAt: Date.now(),
-      };
-      return [...prev, newItem];
-    });
-    setLeads((prev) =>
-      prev.map((l) => (l.id === lead.id ? { ...l, status: "QUEUED" } : l))
-    );
-  };
+  const [leads, setLeads] = useState(() => generateLeads("Dentists", "Austin", "TX"));
+  const [settings, setSettings] = useState<OutreachSettings>({
+    dailyLimits: { Email: 50, DM: 30 },
+    secondsBetween: 3,
+  });
+  const engine = useOutreachEngine(settings);
 
   return (
-    <div className="min-h-screen bg-background text-foreground font-sans antialiased selection:bg-orange-500/30">
-      <Navbar activeTab={activeTab} setActiveTab={setActiveTab} />
-
-      <main className="max-w-360 mx-auto px-6 py-8">
+    <>
+      <Navbar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        waiting={engine.queue.filter((item) => item.status === "Queued").length}
+      />
+      <p className="bg-orange-500/10 px-6 py-2 text-center text-sm text-orange-200">
+        This is a demo. The businesses are made up and no messages are sent.
+      </p>
+      <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
         {activeTab === "leads" && (
-          <LeadEngine
-            searchNiche={searchNiche}
-            setSearchNiche={setSearchNiche}
-            searchLocation={searchLocation}
-            setSearchLocation={setSearchLocation}
-            isScraping={isScraping}
-            onScrape={handleScrape}
-            selectedFilter={selectedFilter}
-            setSelectedFilter={setSelectedFilter}
-            leads={leads}
-            onUpdateSamplePage={handleUpdateSamplePage}
-            onAddToQueue={handleAddToQueue}
-          />
+          <LeadEngine leads={leads} setLeads={setLeads} queue={engine.queue} onAddToQueue={engine.add} />
         )}
-
-        {activeTab === "automation" && (
-          <AutomationTab
-            queue={queue}
-            isRunning={isRunning}
-            onStart={start}
-            onPause={pause}
-            logs={logs}
-            sentToday={sentToday}
-          />
-        )}
-
-        {activeTab === "settings" && <SettingsTab />}
+        {activeTab === "outreach" && <OutreachTab engine={engine} settings={settings} />}
+        {activeTab === "settings" && <SettingsTab settings={settings} setSettings={setSettings} />}
       </main>
-    </div>
+    </>
   );
 }
